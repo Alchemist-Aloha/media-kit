@@ -1,39 +1,46 @@
-## 概述
+English | [中文](README_zh.md)
 
-这是 [media-kit](https://github.com/media-kit/media-kit) 的一个分支。
+## Overview
 
-1. 来自 @0Chencc 的启发式广告屏蔽功能，在 `PlayerConfigure` 中启用可自动跳过 HLS 视频流中插入的 TS 广告片段。
+This is a fork of [Predidit/media-kit](https://github.com/Predidit/media-kit), which itself is a fork of [media-kit/media-kit](https://github.com/media-kit/media-kit).
 
-2. Linux 平台捆绑预构建 libmpv2.so 以摆脱对系统 mpv 的依赖。
+### Changes from upstream (`Predidit/media-kit`)
 
-3. windows 平台原生支持 D3D11 渲染器，默认通过 mpv 的 gpu-next (libplacebo) 渲染，支持零拷贝硬件加速渲染，并摆脱对 ANGLE 的依赖。
+- **WebAssembly (`dart2wasm`) support**: Migrated the web backend from `dart:html` / `dart:js` to `package:web` and `dart:js_interop` so both `dart2js` and `dart2wasm` builds work.
+- **Web seeking fix**: Report playback positions before `Media.start` instead of clamping to it when seeking earlier than the initial start/resume position.
+- **Background `VideoController` initialization**: Initialize background video controllers without waiting for Flutter frames.
+- **Cherry-picked fixes & features from `media-kit/media-kit`**: Added the track `default` property (`#1299`), fixed native playlist updates in certain scenarios, and defaulted Linux video output resolution to zeros.
+- **Dependency updates**: Updated `xml` (`^7.0.0`) and relaxed `wakelock_plus` (`^1.3.3`) version constraints for broader ecosystem compatibility.
 
-4. Linux 平台使用模拟 vulkan 交换链的三重缓冲实现以尽量避免 Linux 平台糟糕的 openGL 驱动导致的黑屏或闪烁行为。
+### Inherited from `Predidit/media-kit`
 
-5. 合并来自 [avbuild](https://github.com/wang-bin/avbuild) 的 ffmpeg 树外补丁。可以播放原版 [media-kit](https://github.com/media-kit/media-kit) 无法播放, 但 [video_player](https://pub.dev/packages/video_player) 可以播放的非标准视频流。
+1. Heuristic ad blocking from @0Chencc — enable in `PlayerConfiguration` to automatically skip inserted TS ad segments in HLS video streams.
+2. Bundled prebuilt `libmpv2.so` on Linux to remove the dependency on system mpv.
+3. Native D3D11 renderer on Windows, rendering through mpv's `gpu-next` (`libplacebo`) by default for zero-copy hardware-accelerated rendering without depending on ANGLE.
+4. Triple-buffering implementation simulating a Vulkan swapchain on Linux to minimize black screens or flickering caused by poor Linux OpenGL drivers.
+5. Merged out-of-tree FFmpeg patches from [avbuild](https://github.com/wang-bin/avbuild) to play non-standard video streams that upstream [media-kit](https://github.com/media-kit/media-kit) cannot play, but [video_player](https://pub.dev/packages/video_player) can.
+6. Updated mpv version with optimized binary sizes.
 
-6. 更新的 mpv 版本并优化二进制大小。
+## Usage
 
-## 使用
-
-需要 Dart 3.10 / Flutter 3.38 或更新版本。仅需核心包和可选的视频渲染包：
+Requires Dart 3.10 / Flutter 3.38 or newer. Only the core package and the optional video rendering package are needed:
 
 ```yaml
 dependencies:
   media_kit:
     git:
-      url: https://github.com/Predidit/media-kit.git
+      url: https://github.com/Alchemist-Aloha/media-kit.git
       ref: main
       path: ./media_kit
   media_kit_video:
     git:
-      url: https://github.com/Predidit/media-kit.git
+      url: https://github.com/Alchemist-Aloha/media-kit.git
       ref: main
       path: ./media_kit_video
 ```
 
-两个包应使用相同的 Git 分支或提交；发布应用时可将 `ref` 固定到具体提交。
-核心包的 Dart 构建钩子统一下载、校验、缓存和打包当前目标平台的 mpv、FFmpeg 及附属库。
-音频应用只需 `media_kit`，默认使用同一套音视频二进制。
+Both packages should use the same Git branch or commit; pin `ref` to a specific commit when releasing an app.
+The core package's Dart build hook automatically downloads, verifies, caches, and bundles mpv, FFmpeg, and supporting libraries for the target platform.
+Audio-only apps only need `media_kit` and use the same audio/video binaries by default.
 
-参见 [原生构建与迁移说明](media_kit/doc/native_assets.md) 和 [事件循环生命周期](media_kit/doc/native_event_loop.md)。
+See [Native Assets & Migration Guide](media_kit/doc/native_assets.md) and [Native Event Loop Lifecycle](media_kit/doc/native_event_loop.md).
