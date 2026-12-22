@@ -1,3 +1,7 @@
+## Unreleased
+
+* `SubtitleView` follows changes to its padding and controller.
+
 ## 1.2.5
 - fix: subtitleView not being updated
 - fix: mobile double tap areas hidden but still mounted

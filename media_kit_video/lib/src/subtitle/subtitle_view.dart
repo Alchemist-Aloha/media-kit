@@ -48,14 +48,31 @@ class SubtitleViewState extends State<SubtitleView> {
   // The reference height for calculating the visible text scale factor.
   static const kTextScaleFactorReferenceHeight = 1080.0;
 
-  @override
-  void initState() {
+  void _listen() {
     subscription = widget.controller.player.stream.subtitle.listen((value) {
       setState(() {
         subtitle = value;
       });
     });
+  }
+
+  @override
+  void initState() {
     super.initState();
+    _listen();
+  }
+
+  @override
+  void didUpdateWidget(SubtitleView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      subscription?.cancel();
+      subtitle = widget.controller.player.state.subtitle;
+      _listen();
+    }
+    if (oldWidget.configuration.padding != widget.configuration.padding) {
+      padding = widget.configuration.padding;
+    }
   }
 
   @override

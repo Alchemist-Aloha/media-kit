@@ -1262,7 +1262,12 @@ class WebPlayer extends PlatformPlayer {
       }
 
       if (['no', 'auto'].contains(track.id)) {
-        // N / A
+        // Hidden tracks keep reporting cues until they are removed.
+        _removeChildren('track');
+        state = state.copyWith(track: state.track.copyWith(subtitle: track));
+        if (!trackController.isClosed) {
+          trackController.add(state.track);
+        }
       } else if (track.uri || track.data) {
         final String uri;
         if (track.uri) {
@@ -1315,13 +1320,10 @@ class WebPlayer extends PlatformPlayer {
                       .replaceAll(RegExp('\\s+'), ' ')
                       .trim(),
               ];
-              final subtitle = ['', ''];
-              if (data.length == 1) {
-                subtitle[0] = data[0];
-              } else if (data.length == 2) {
-                subtitle[0] = data[0];
-                subtitle[1] = data.skip(1).join('\n');
-              }
+              final subtitle = [
+                data.firstOrNull ?? '',
+                data.skip(1).join('\n'),
+              ];
               state = state.copyWith(subtitle: subtitle);
               if (!subtitleController.isClosed) {
                 subtitleController.add(subtitle);

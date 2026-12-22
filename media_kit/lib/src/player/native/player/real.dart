@@ -171,6 +171,7 @@ class NativePlayer extends PlatformPlayer {
 
       // Restore original state & reset public [PlayerState] & [PlayerStream] values e.g. width=null, height=null, subtitle=['', ''] etc.
       await stop(open: true, synchronized: false);
+      if (playlist.isNotEmpty) _fileLoad = Completer<bool>();
 
       // Enter paused state.
       await _setPropertyFlag('pause', true);
@@ -238,6 +239,9 @@ class NativePlayer extends PlatformPlayer {
       isShuffleEnabled = false;
       isPlayingStateChangeAllowed = false;
       isBufferingStateChangeAllowed = false;
+      _completeFileLoad(false);
+      _fileLoad = null;
+      _externalSubtitle = null;
 
       final commands = [
         ['stop'],
@@ -991,64 +995,121 @@ class NativePlayer extends PlatformPlayer {
   /// );
   /// ```
   ///
+  /// An external track is added once the current file has loaded, since mpv
+  /// rejects or overrides tracks added earlier and has not applied the
+  /// [Media.httpHeaders] yet. The call has no effect if another track is
+  /// selected or another file is opened meanwhile. Throws if the track cannot be
+  /// loaded; the previous track then stays selected.
+  ///
   @override
   Future<void> setSubtitleTrack(
     SubtitleTrack track, {
     bool synchronized = true,
-  }) {
-    Future<void> function() async {
+  }) async {
+    Future<T> locked<T>(FutureOr<T> Function() function) async =>
+        synchronized ? lock.synchronized(function) : await function();
+
+    final request = ++_subtitleRequest;
+    Completer<bool>? load;
+    if (track.uri || track.data) {
+      // Read under the lock, so that an [open] in progress is waited for.
+      load = await locked(() => _fileLoad);
+      if (load == null) throw StateError('No media is open');
+      // Wait without the lock: loading must not block the other methods.
+      final loaded = await load.future;
+      if (request != _subtitleRequest || !identical(load, _fileLoad)) return;
+      if (!loaded) throw StateError('The media failed to load');
+    }
+
+    await locked(() async {
       if (disposed) {
         throw AssertionError('[Player] has been disposed');
       }
       await waitForPlayerInitialization;
       await waitForVideoControllerInitializationIfAttached;
+      if (request != _subtitleRequest) return;
+      if (load != null && !identical(load, _fileLoad)) return;
 
       // Reset existing Player.state.subtitle & Player.stream.subtitle.
-      state = state.copyWith(subtitle: const PlayerState().subtitle);
-      if (!subtitleController.isClosed) {
-        subtitleController.add(state.subtitle);
-      }
+      _emitSubtitle(const PlayerState().subtitle);
 
-      if (track.uri || track.data) {
-        final String uri;
-        if (track.uri) {
-          uri = track.id;
-        } else if (track.data) {
-          // Save the subtitle data to a temporary [File].
-          final temp = await TempFile.create();
-          await temp.write_(track.id);
-          // Delete the temporary [File] upon [dispose].
-          release.add(temp.delete_);
-          uri = temp.uri.toString();
-        } else {
-          return;
-        }
-
-        await _command([
-          'sub-add',
-          uri,
-          'select',
-          track.title ?? 'external',
-          track.language ?? 'auto',
-        ]);
-        state = state.copyWith(track: state.track.copyWith(subtitle: track));
-        if (!trackController.isClosed) {
-          trackController.add(state.track);
-        }
-      } else {
+      if (load == null) {
         await _setPropertyString('sid', track.id);
-        state = state.copyWith(track: state.track.copyWith(subtitle: track));
-        if (!trackController.isClosed) {
-          trackController.add(state.track);
-        }
+      } else if (!await _addSubtitle(track)) {
+        // mpv keeps showing the previous track, but does not report it again.
+        _emitSubtitle([
+          readNativeString(mpv, ctx, 'sub-text') ?? '',
+          readNativeString(mpv, ctx, 'secondary-sub-text') ?? '',
+        ]);
+        throw Exception('Failed to load the external subtitle track');
       }
-    }
+      _externalSubtitle = load == null ? null : track;
+      _emitSubtitleTrack(track);
+    });
+  }
 
-    if (synchronized) {
-      return lock.synchronized(function);
-    } else {
-      return function();
+  void _emitSubtitleTrack(SubtitleTrack track) {
+    state = state.copyWith(track: state.track.copyWith(subtitle: track));
+    if (!trackController.isClosed) {
+      trackController.add(state.track);
     }
+  }
+
+  void _emitSubtitle(List<String> subtitle) {
+    state = state.copyWith(subtitle: subtitle);
+    if (!subtitleController.isClosed) {
+      subtitleController.add(subtitle);
+    }
+  }
+
+  /// Adds & selects an external [track]. Returns whether mpv could load it.
+  Future<bool> _addSubtitle(SubtitleTrack track) async {
+    var uri = track.id;
+    if (track.data) {
+      // Save the subtitle data to a temporary [File].
+      final temp = await TempFile.create();
+      await temp.write_(track.id);
+      // Delete the temporary [File] upon [dispose].
+      release.add(temp.delete_);
+      uri = temp.uri.toString();
+    }
+    final result = await _command([
+      'sub-add',
+      uri,
+      'select',
+      track.title ?? 'external',
+      track.language ?? 'auto',
+    ]);
+    return result >= 0;
+  }
+
+  /// Restores the external subtitle track after a file is loaded again.
+  ///
+  /// [PlaylistMode.loop] reloads the file, which unloads its external tracks.
+  Future<void> _restoreSubtitle() async {
+    final track = _externalSubtitle;
+    if (track == null || state.playlist.medias.length != 1) return;
+    final request = _subtitleRequest;
+    final load = _fileLoad;
+    await lock.synchronized(() async {
+      if (disposed || request != _subtitleRequest) return;
+      if (!identical(load, _fileLoad)) return;
+      if (await _addSubtitle(track)) _emitSubtitleTrack(track);
+    });
+  }
+
+  /// The selected external track, kept when [state] is reset at the file's end.
+  SubtitleTrack? _externalSubtitle;
+
+  /// Whether the most recently opened file has loaded; `null` when stopped.
+  Completer<bool>? _fileLoad;
+
+  /// Identifies the latest [setSubtitleTrack] call.
+  int _subtitleRequest = 0;
+
+  void _completeFileLoad(bool loaded) {
+    final load = _fileLoad;
+    if (load != null && !load.isCompleted) load.complete(loaded);
   }
 
   /// Takes the snapshot of the current video frame & returns encoded image bytes as [Uint8List].
@@ -1389,6 +1450,22 @@ class NativePlayer extends PlatformPlayer {
       state = state.copyWith(buffering: true);
       if (!bufferingController.isClosed) {
         bufferingController.add(true);
+      }
+    }
+    if (event.ref.event_id == generated.mpv_event_id.MPV_EVENT_FILE_LOADED) {
+      _completeFileLoad(true);
+      // Not awaited: the command's reply arrives through this handler.
+      unawaited(
+        _restoreSubtitle().catchError((Object exception) => print(exception)),
+      );
+    }
+    if (event.ref.event_id == generated.mpv_event_id.MPV_EVENT_END_FILE) {
+      final reason = event.ref.data
+          .cast<generated.mpv_event_end_file>()
+          .ref
+          .reason;
+      if (reason == generated.mpv_end_file_reason.MPV_END_FILE_REASON_ERROR) {
+        _completeFileLoad(false);
       }
     }
     if (event.ref.event_id ==
@@ -2418,7 +2495,8 @@ class NativePlayer extends PlatformPlayer {
     }
   }
 
-  Future<void> _command(List<String> args) async {
+  /// Runs a command and returns its mpv error code; negative on failure.
+  Future<int> _command(List<String> args) async {
     _checkNativeHandle();
     final pointers = args.map((e) => e.toNativeUtf8()).toList();
     final arr = calloc<Pointer<Utf8>>(args.length + 1);
@@ -2437,14 +2515,14 @@ class NativePlayer extends PlatformPlayer {
           );
           final result = immediate < 0 ? immediate : await completer.future;
           _logError(result, '_command(${args.join(', ')})');
+          return result;
         } finally {
           _commandRequests.remove(requestNumber);
         }
       } else {
-        _logError(
-          mpv.mpv_command(ctx, arr.cast()),
-          '_command(${args.join(', ')})',
-        );
+        final result = mpv.mpv_command(ctx, arr.cast());
+        _logError(result, '_command(${args.join(', ')})');
+        return result;
       }
     } finally {
       calloc.free(arr);

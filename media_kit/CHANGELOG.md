@@ -9,6 +9,12 @@
   remains safe after isolate/engine destruction. Await actual native teardown.
 * See [migration and platform requirements](doc/native_assets.md), including
   the OHOS toolchain boundary and Apple deployment minimums.
+* External subtitle tracks set right after `Player.open` wait for the file, so
+  they load reliably and receive `Media.httpHeaders`. `setSubtitleTrack` throws
+  and keeps the previous track if one cannot be loaded, and looping a single
+  file keeps it.
+* Web: `SubtitleTrack.no()` hides the subtitles, and three or more overlapping
+  cues are shown.
 
 ## 1.1.11
 
