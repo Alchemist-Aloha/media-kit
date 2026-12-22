@@ -13,6 +13,8 @@
   they load reliably and receive `Media.httpHeaders`. `setSubtitleTrack` throws
   and keeps the previous track if one cannot be loaded, and looping a single
   file keeps it.
+* Subtitles selected while paused show at once with mpv before 0.37 too, and
+  switching to a track with the same current line no longer hides it.
 * Web: `SubtitleTrack.no()` hides the subtitles, and three or more overlapping
   cues are shown.
 

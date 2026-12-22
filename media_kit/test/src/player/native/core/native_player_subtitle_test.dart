@@ -115,6 +115,16 @@ void main() {
     expect(player.state.subtitle.first, 'caption en');
   });
 
+  test('switching to a track with the same line keeps it shown', () async {
+    await player.open(media('long.wav'), play: false);
+    await player.setSubtitleTrack(caption('en'));
+    await shows('caption en');
+    await player.setSubtitleTrack(
+      SubtitleTrack.uri('$base/en', title: 'Other'),
+    );
+    await shows('caption en');
+  });
+
   test('a track throws when no media could be loaded', () async {
     await expectLater(player.setSubtitleTrack(caption('en')), throwsStateError);
     await player.open(media('missing'), play: false);

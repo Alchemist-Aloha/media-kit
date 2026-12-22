@@ -493,10 +493,7 @@ class NativePlayer extends PlatformPlayer {
         state = state.copyWith(
           // Allow playOrPause /w state.completed code-path to play the playlist again.
           completed: true,
-          playlist: state.playlist.copyWith(
-            medias: current,
-            index: 0,
-          ),
+          playlist: state.playlist.copyWith(medias: current, index: 0),
         );
         if (!completedController.isClosed) {
           completedController.add(true);
@@ -1033,14 +1030,19 @@ class NativePlayer extends PlatformPlayer {
       // Reset existing Player.state.subtitle & Player.stream.subtitle.
       _emitSubtitle(const PlayerState().subtitle);
 
+      var added = true;
       if (load == null) {
         await _setPropertyString('sid', track.id);
-      } else if (!await _addSubtitle(track)) {
-        // mpv keeps showing the previous track, but does not report it again.
-        _emitSubtitle([
-          readNativeString(mpv, ctx, 'sub-text') ?? '',
-          readNativeString(mpv, ctx, 'secondary-sub-text') ?? '',
-        ]);
+      } else {
+        added = await _addSubtitle(track);
+      }
+      // mpv does not report the text again if it is the same as before, as when
+      // the track could not be loaded or both tracks have the same line.
+      _emitSubtitle([
+        readNativeString(mpv, ctx, 'sub-text') ?? '',
+        readNativeString(mpv, ctx, 'secondary-sub-text') ?? '',
+      ]);
+      if (!added) {
         throw Exception('Failed to load the external subtitle track');
       }
       _externalSubtitle = load == null ? null : track;
@@ -1080,7 +1082,21 @@ class NativePlayer extends PlatformPlayer {
       track.title ?? 'external',
       track.language ?? 'auto',
     ]);
-    return result >= 0;
+    if (result < 0) return false;
+    // While paused, mpv before 0.37 reads a new track only once, which may be
+    // before its text has arrived. Give it time to, then select the track again.
+    bool blank() =>
+        readNativeString(mpv, ctx, 'pause') == 'yes' &&
+        (readNativeString(mpv, ctx, 'sub-text') ?? '').isEmpty;
+    if (blank()) {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      final sid = readNativeString(mpv, ctx, 'sid');
+      if (sid != null && blank()) {
+        await _setPropertyString('sid', 'no');
+        await _setPropertyString('sid', sid);
+      }
+    }
+    return true;
   }
 
   /// Restores the external subtitle track after a file is loaded again.
