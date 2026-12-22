@@ -1,6 +1,7 @@
 ## Unreleased
 
 * `SubtitleView` follows changes to its padding and controller.
+* Android: creating the video surface no longer undoes a seek made just before.
 
 ## 1.2.5
 - fix: subtitleView not being updated
