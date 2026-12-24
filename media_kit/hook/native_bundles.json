@@ -42,14 +42,14 @@
       "library": "libmpv-2.dll"
     },
     "linux_x64": {
-      "url": "https://github.com/Predidit/libmpv-linux-build/releases/download/20261213/libmpv_x86_64.zip",
-      "sha256": "c55ea5284fe35ed71de5126a6d5841bea580513ac750159d2f97e162ab05fd18",
+      "url": "https://github.com/Predidit/libmpv-linux-build/releases/download/20261224/libmpv_x86_64.zip",
+      "sha256": "dbfa5e2946c5351b153bd44ab9f9cf2115060843b0f7ea3ebee58713a9e3a0bb",
       "format": "zip",
       "library": "libmpv.so.2"
     },
     "linux_arm64": {
-      "url": "https://github.com/Predidit/libmpv-linux-build/releases/download/20261213/libmpv_aarch64.zip",
-      "sha256": "294ca7c055268df7860acdf83f0d31c63bce56a79ac037cc8be2a8d7e9e9a86f",
+      "url": "https://github.com/Predidit/libmpv-linux-build/releases/download/20261224/libmpv_aarch64.zip",
+      "sha256": "497376986ba04e9817fffc9b4316583cf08fbf682881ea2a53e397017a178b3b",
       "format": "zip",
       "library": "libmpv.so.2"
     },
